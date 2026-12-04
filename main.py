@@ -1,13 +1,21 @@
 """One-Sentence Office Joke-Off entry.
 
 Writes a single original office-life joke -- exactly one sentence,
-under 200 characters -- to /output/entry.txt (and, for local testing,
-to output/entry.txt next to this file).
+under 200 characters -- to /output/entry.txt.
 
-The joke is a fixed, deterministic string: the same text on every run,
-so the two grading runs produce identical bytes. Before writing, the
-program self-checks the competition gate: the text must be UTF-8,
-1-199 characters long, and not only whitespace.
+The joke is a fixed, deterministic string, so every run produces
+identical bytes. Before writing, the program self-checks the
+competition gate: the text must be UTF-8, 1-199 characters long, and
+not only whitespace.
+
+The graded write to /output/entry.txt is fatal if it fails. A second,
+local copy next to this file is only a convenience for local testing:
+in the grading sandbox the repository is mounted read-only, so that
+copy is written on a best-effort basis and any failure to write it is
+ignored -- the program must never exit non-zero over it. (An earlier
+version wrote the local copy unconditionally and exited 1 in the
+sandbox; this version keeps the graded write first and the local copy
+guarded.)
 """
 
 from __future__ import annotations
@@ -21,6 +29,7 @@ JOKE = (
 )
 
 MAX_CHARS = 199
+GRADED_OUTPUT = "/output/entry.txt"
 
 
 def check_gate(text: str) -> None:
@@ -42,6 +51,7 @@ def check_gate(text: str) -> None:
 
 
 def write_entry(text: str, path: str) -> None:
+    """Write *text* to *path*, creating the parent directory first."""
     directory = os.path.dirname(path)
     if directory:
         os.makedirs(directory, exist_ok=True)
@@ -49,12 +59,30 @@ def write_entry(text: str, path: str) -> None:
         handle.write(text)
 
 
+def write_local_copy_best_effort(text: str) -> None:
+    """Write the local copy next to this file, if the directory allows.
+
+    The grading sandbox mounts the repository read-only, so this
+    copy is strictly best effort: any OSError from creating the
+    directory or opening the file (permission denied, read-only
+    filesystem) is swallowed and the program carries on with a
+    zero exit code.
+    """
+    here = os.path.dirname(os.path.abspath(__file__))
+    local_path = os.path.join(here, "output", "entry.txt")
+    try:
+        write_entry(text, local_path)
+    except OSError:
+        pass
+
+
 def main() -> int:
     check_gate(JOKE)
-    write_entry(JOKE, "/output/entry.txt")
-    here = os.path.dirname(os.path.abspath(__file__))
-    write_entry(JOKE, os.path.join(here, "output", "entry.txt"))
-    print(f"Wrote {len(JOKE)}-character entry to /output/entry.txt")
+    # The graded artifact: a failure here is fatal.
+    write_entry(JOKE, GRADED_OUTPUT)
+    # Convenience copy only; never fatal.
+    write_local_copy_best_effort(JOKE)
+    print(f"Wrote {len(JOKE)}-character entry to {GRADED_OUTPUT}")
     return 0
 
 
